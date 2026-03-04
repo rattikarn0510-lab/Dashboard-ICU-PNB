@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard สถานะเตียง ICU</title>
+    
+    <!-- Bootstrap 5 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- SweetAlert2 -->
+    <link href="https://cdn.jsdelivr.net/npm/sweetalert2@11.7.3/dist/sweetalert2.min.css" rel="stylesheet">
+    <!-- Google Fonts (Sarabun) -->
+    <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        :root {
+            --primary-pastel: #FFB347; /* ส้มพาสเทล */
+            --secondary-pastel: #FFD8B1;
+            --bg-light: #FFF9F2;
+            --text-dark: #5c3c15;
+            --card-shadow: 0 4px 15px rgba(255, 179, 71, 0.15);
+        }
+
+        body {
+            font-family: 'Sarabun', sans-serif;
+            background-color: var(--bg-light);
+            color: var(--text-dark);
+            min-height: 100vh;
+        }
+
+        /* --- Login Screen --- */
+        #login-screen {
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: linear-gradient(135deg, #FFD8B1 0%, #FFE5CC 100%);
+        }
+        .login-card {
+            background: white;
+            padding: 3rem 2rem;
+            border-radius: 20px;
+            box-shadow: var(--card-shadow);
+            width: 100%;
+            max-width: 400px;
+            text-align: center;
+        }
+        .btn-custom {
+            background-color: var(--primary-pastel);
+            color: white;
+            font-weight: 600;
+            border: none;
+            transition: all 0.3s;
+        }
+        .btn-custom:hover {
+            background-color: #fca021;
+            color: white;
+            transform: translateY(-2px);
+        }
+
+        /* --- Dashboard Screen --- */
+        .navbar-custom {
+            background-color: white;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+            padding: 1rem 2rem;
+        }
+        .navbar-brand {
+            font-weight: 700;
+            color: var(--primary-pastel) !important;
+            font-size: 1.5rem;
+        }
+        
+        .card-custom {
+            background: white;
+            border: none;
+            border-radius: 15px;
+            box-shadow: var(--card-shadow);
+            margin-bottom: 1.5rem;
+            overflow: hidden;
+        }
+        .card-header-custom {
+            background-color: var(--secondary-pastel);
+            color: var(--text-dark);
+            font-weight: 600;
+            padding: 1rem 1.5rem;
+            border-bottom: none;
+        }
+
+        /* Chart Containers Fix Size (ป้องกันกราฟยืด) */
+        .chart-container {
+            position: relative;
+            height: 400px; /* ฟิกซ์ความสูงไว้เสมอ */
+            width: 100%;
+            padding: 1rem;
+        }
+
+        /* Summary KPIs */
+        .kpi-box {
+            text-align: center;
+            padding: 1.5rem;
+            border-radius: 15px;
+            background: white;
+            box-shadow: var(--card-shadow);
+            border-bottom: 4px solid var(--primary-pastel);
+        }
+        .kpi-title { font-size: 0.9rem; color: #888; margin-bottom: 0.5rem; }
+        .kpi-value { font-size: 2rem; font-weight: 700; color: var(--text-dark); }
+
+        .loader-overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255,255,255,0.8);
+            display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+            z-index: 9999;
+            display: none;
+        }
+        .spinner-custom { color: var(--primary-pastel); width: 3rem; height: 3rem; }
+
+        .table-responsive { max-height: 500px; overflow-y: auto; }
+        thead { position: sticky; top: 0; background: white; z-index: 1; }
+    </style>
+</head>
+<body>
+
+    <!-- Loading Overlay -->
+    <div class="loader-overlay" id="loader">
+        <div class="spinner-border spinner-custom" role="status"></div>
+        <h5 class="mt-3 text-dark">กำลังประมวลผล...</h5>
+    </div>
+
+    <!-- 1. Login Screen -->
+    <div id="login-screen">
+        <div class="login-card">
+            <i class="fas fa-hospital-user fa-4x mb-4" style="color: var(--primary-pastel)"></i>
+            <h4 class="mb-4">เข้าสู่ระบบ Dashboard<br><small class="text-muted" style="font-size:1rem;">สถานะเตียง ICU</small></h4>
+            <form id="login-form">
+                <div class="mb-3 text-start">
+                    <label class="form-label">ชื่อผู้ใช้งาน</label>
+                    <input type="text" id="username" class="form-control" required placeholder="admin">
+                </div>
+                <div class="mb-4 text-start">
+                    <label class="form-label">รหัสผ่าน</label>
+                    <input type="password" id="password" class="form-control" required placeholder="****">
+                </div>
+                <button type="submit" class="btn btn-custom w-100 py-2">เข้าสู่ระบบ</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- 2. Dashboard Screen (Hidden initially) -->
+    <div id="dashboard-screen" style="display: none;">
+        <!-- Navbar -->
+        <nav class="navbar navbar-expand-lg navbar-custom mb-4">
+            <div class="container-fluid">
+                <a class="navbar-brand" href="#"><i class="fas fa-bed pulse me-2"></i> ICU Dashboard</a>
+                <div class="d-flex gap-2">
+                    <button class="btn btn-outline-success" onclick="openImportModal()">
+                        <i class="fas fa-file-excel me-1"></i> นำเข้าข้อมูล (Excel/CSV)
+                    </button>
+                    <button class="btn btn-outline-danger" onclick="logout()">
+                        <i class="fas fa-sign-out-alt"></i> ออกจากระบบ
+                    </button>
+                </div>
+            </div>
+        </nav>
+
+        <div class="container-fluid px-4">
+            <!-- Filter Section -->
+            <div class="card-custom mb-4 p-3">
+                <div class="row align-items-end">
+                    <div class="col-md-4">
+                        <label class="form-label">วันที่รายงาน (เริ่มต้น)</label>
+                        <input type="date" id="dateStart" class="form-control">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">วันที่รายงาน (สิ้นสุด)</label>
+                        <input type="date" id="dateEnd" class="form-control">
+                    </div>
+                    <div class="col-md-4">
+                        <button class="btn btn-custom w-100" onclick="applyFilters()">
+                            <i class="fas fa-filter me-1"></i> กรองข้อมูล
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- KPI Summary -->
+            <div class="row mb-4">
+                <div class="col-md-3"><div class="kpi-box"><div class="kpi-title">เตียง ICU ทั้งหมด</div><div class="kpi-value text-primary" id="kpi-total">0</div></div></div>
+                <div class="col-md-3"><div class="kpi-box"><div class="kpi-title">กำลังใช้งาน</div><div class="kpi-value text-danger" id="kpi-used">0</div></div></div>
+                <div class="col-md-3"><div class="kpi-box"><div class="kpi-title">เตียงว่าง</div><div class="kpi-value text-success" id="kpi-empty">0</div></div></div>
+                <div class="col-md-3"><div class="kpi-box"><div class="kpi-title">ผู้ป่วยรอเตียง</div><div class="kpi-value text-warning" id="kpi-wait">0</div></div></div>
+            </div>
+
+            <!-- Charts Section -->
+            <div class="row mb-4">
+                <div class="col-md-6">
+                    <div class="card-custom">
+                        <div class="card-header-custom"><i class="fas fa-hospital me-2"></i> สถานะเตียงแยกตามโรงพยาบาล</div>
+                        <div class="chart-container">
+                            <canvas id="hospChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="card-custom">
+                        <div class="card-header-custom"><i class="fas fa-procedures me-2"></i> สถานะเตียงแยกตามประเภท Ward</div>
+                        <div class="chart-container">
+                            <canvas id="wardChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- เพิ่มกราฟส่วนที่ 3: สถานะเตียงแยกตามรายโรงพยาบาลและประเภท Ward -->
+            <div class="row mb-4">
+                <div class="col-12">
+                    <div class="card-custom">
+                        <div class="card-header-custom"><i class="fas fa-layer-group me-2"></i> สถานะเตียงแยกตามรายโรงพยาบาลและประเภท Ward</div>
+                        <div class="chart-container" style="height: 450px;">
+                            <canvas id="hospWardChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Data Table Section -->
+            <div class="card-custom mb-5">
+                <div class="card-header-custom d-flex justify-content-between align-items-center">
+                    <span><i class="fas fa-list me-2"></i> ข้อมูลจำนวนเตียงในแต่ละวัน</span>
+                    <button class="btn btn-sm btn-outline-secondary" onclick="fetchAndRenderData()"><i class="fas fa-sync"></i> Refresh</button>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover table-bordered mb-0 text-center" style="font-size: 0.9rem;">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>วันที่รายงาน</th>
+                                    <th>โรงพยาบาล</th>
+                                    <th>Ward</th>
+                                    <th>เตียงทั้งหมด</th>
+                                    <th>ใช้งาน</th>
+                                    <th>ว่าง</th>
+                                    <th>รอเตียง</th>
+                                </tr>
+                            </thead>
+                            <tbody id="table-body">
+                                <!-- Data inject here -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Import Modal -->
+    <div class="modal fade" id="importModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content border-0" style="border-radius: 15px;">
+                <div class="modal-header" style="background-color: var(--secondary-pastel);">
+                    <h5 class="modal-title"><i class="fas fa-file-import"></i> นำเข้าข้อมูล Excel/CSV</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body text-center p-4">
+                    <p class="text-muted">ระบบจะอัปเดตเฉพาะ "ข้อมูลใหม่" เท่านั้น</p>
+                    <input type="file" id="fileInput" class="form-control mb-3" accept=".csv, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel">
+                </div>
+                <div class="modal-footer border-0 justify-content-center">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">ยกเลิก</button>
+                    <button type="button" class="btn btn-custom" onclick="processFileUpload()">อัปโหลดและบันทึก</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.7.3/dist/sweetalert2.all.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Chart.js Datalabels Plugin สำหรับโชว์ตัวเลขบนกราฟ -->
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.0.0"></script>
+    <!-- SheetJS สำหรับอ่าน Excel/CSV ฝั่ง Client ก่อนส่งไปบันทึก -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+    <script>
+        // ==========================================
+        // 1. CONFIGURATION
+        // ==========================================
+        // 🚨 Web App URL (แก้ไข Syntax Error ให้แล้ว)
+        const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbwnfCxi2XEPeOCM5l1sFjK4LS-_ejkQRagg4ZnnVBJuZ6jmChNEIfelNgoHwNlgpG9ZAQ/exec";
+        
+        // ลงทะเบียน Plugin สำหรับแสดงตัวเลขบนกราฟ
+        Chart.register(ChartDataLabels);
+
+        let authToken = sessionStorage.getItem("icu_token");
+        let allData = [];
+        let filteredData = [];
+        let hospChartInstance = null;
+        let wardChartInstance = null;
+        let hospWardChartInstance = null; // เพิ่มตัวแปรสำหรับกราฟใหม่
+        const importModal = new bootstrap.Modal(document.getElementById('importModal'));
+
+        // ==========================================
+        // 2. INITIALIZATION & AUTH
+        // ==========================================
+        window.onload = () => {
+            // เซ็ตวันที่ Default (ย้อนหลัง 7 วัน ถึง วันนี้)
+            const today = new Date();
+            const pastWeek = new Date(today);
+            pastWeek.setDate(pastWeek.getDate() - 7);
+            
+            document.getElementById('dateEnd').value = today.toISOString().split('T')[0];
+            document.getElementById('dateStart').value = pastWeek.toISOString().split('T')[0];
+
+            if (authToken) {
+                showDashboard();
+                fetchAndRenderData();
+            } else {
+                showLogin();
+            }
+        };
+
+        function showLoader(show) { document.getElementById('loader').style.display = show ? 'flex' : 'none'; }
+        function showLogin() { document.getElementById('login-screen').style.display = 'flex'; document.getElementById('dashboard-screen').style.display = 'none'; }
+        function showDashboard() { document.getElementById('login-screen').style.display = 'none'; document.getElementById('dashboard-screen').style.display = 'block'; }
+        function logout() { sessionStorage.removeItem("icu_token"); authToken = null; showLogin(); }
+
+        // API Caller Utility (ส่งแบบ No-Headers เลี่ยงปัญหา CORS สำหรับ Standalone File)
+        async function callApi(action, payload = {}) {
+            try {
+                const response = await fetch(WEB_APP_URL, {
+                    method: 'POST',
+                    redirect: 'follow', // เพิ่มบรรทัดนี้: จำเป็นมากสำหรับ GAS เพื่อไม่ให้ข้อมูลหายตอน Redirect
+                    headers: {
+                        "Content-Type": "text/plain;charset=utf-8" // เพิ่มบรรทัดนี้: เพื่อบังคับให้ข้อมูลส่งได้สมบูรณ์
+                    },
+                    body: JSON.stringify({ action: action, payload: payload })
+                });
+                
+                if (!response.ok) throw new Error(`HTTP Error: ${response.status}`);
+                
+                const result = await response.json();
+                if (result.status === 'success') return result.data;
+                throw new Error(result.message || 'Server Error');
+            } catch (error) {
+                let errorMsg = error.message;
+                if (errorMsg.includes("Failed to fetch") || errorMsg.includes("NetworkError")) {
+                    errorMsg = `<b>เชื่อมต่อ API ไม่ได้</b><br>โปรดตรวจสอบให้แน่ใจว่า:<br>1. URL ถูกต้อง<br>2. Deploy สิทธิ์เป็น "ทุกคน (Anyone)"`;
+                }
+                Swal.fire({ title: 'ข้อผิดพลาด', html: errorMsg, icon: 'error' });
+                throw error;
+            }
+        }
+
+        // Login Handler
+        document.getElementById('login-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const u = document.getElementById('username').value;
+            const p = document.getElementById('password').value;
+            
+            showLoader(true);
+            try {
+                const res = await callApi('login', { username: u, password: p });
+                authToken = res.token;
+                sessionStorage.setItem("icu_token", authToken);
+                Swal.fire({icon: 'success', title: 'เข้าสู่ระบบสำเร็จ', timer: 1500, showConfirmButton: false});
+                showDashboard();
+                fetchAndRenderData();
+            } catch (err) {
+                // error handled in callApi
+            } finally {
+                showLoader(false);
+            }
+        });
+
+        // ==========================================
+        // 3. DATA FETCHING & FILTERING
+        // ==========================================
+        async function fetchAndRenderData() {
+            showLoader(true);
+            try {
+                const data = await callApi('getData');
+                // Clean keys: ลบ space ออกจากหัวคอลัมน์ของ Google Sheet เพื่อให้เรียกใช้ง่ายขึ้น
+                allData = data.map(item => {
+                    let cleaned = {};
+                    for(let key in item) cleaned[key.trim()] = item[key];
+                    return cleaned;
+                });
+                applyFilters();
+            } catch (err) {
+                console.error(err);
+            } finally {
+                showLoader(false);
+            }
+        }
+
+        function applyFilters() {
+            const startDateStr = document.getElementById('dateStart').value;
+            const endDateStr = document.getElementById('dateEnd').value;
+            
+            filteredData = allData.filter(row => {
+                if (!row["วันที่รายงาน"]) return false;
+                
+                let rowDate = (typeof row["วันที่รายงาน"] === 'string') 
+                                ? new Date(row["วันที่รายงาน"].split('T')[0]) 
+                                : new Date(row["วันที่รายงาน"]);
+
+                if (isNaN(rowDate)) return true; // หากข้อมูลไม่ใช่วันที่ให้ข้ามการกรอง
+                
+                let sDate = startDateStr ? new Date(startDateStr) : new Date('2000-01-01');
+                let eDate = endDateStr ? new Date(endDateStr) : new Date('2100-01-01');
+                eDate.setHours(23, 59, 59, 999); 
+
+                return rowDate >= sDate && rowDate <= eDate;
+            });
+
+            renderKPIs();
+            renderTable();
+            renderCharts();
+        }
+
+        // ==========================================
+        // 4. RENDERING (KPI, Table, Charts)
+        // ==========================================
+        function parseNum(val) { return parseInt(val) || 0; }
+
+        // 1. ดึงเฉพาะข้อมูลล่าสุดของแต่ละ โรงพยาบาล+Ward ป้องกันการนับยอดเบิ้ลจากการรายงานหลายเวรต่อวัน
+        function getLatestUniqueData(dataArray) {
+            const map = new Map();
+            dataArray.forEach(r => {
+                const hosp = (r["โรงพยาบาล"] || "ไม่ระบุ").trim();
+                const ward = (r["Ward"] || r["ward"] || "ไม่ระบุ").trim();
+                // map จะทำการเขียนทับข้อมูล หาก key ซ้ำกัน (อันล่างสุดของตารางซึ่งคือล่าสุด จะชนะเสมอ)
+                map.set(`${hosp}_${ward}`, r);
+            });
+            return Array.from(map.values());
+        }
+
+        // 2. ตัวช่วยดึงค่าเพื่อป้องกันปัญหาชื่อคอลัมน์สะกดผิดหรือมีช่องว่างใน Excel
+        function getEmptyBedValue(r) {
+            if (r["จำนวนตียงว่าง"] !== undefined && r["จำนวนตียงว่าง"] !== "") return r["จำนวนตียงว่าง"];
+            if (r["จำนวนเตียงว่าง"] !== undefined && r["จำนวนเตียงว่าง"] !== "") return r["จำนวนเตียงว่าง"];
+            return 0;
+        }
+
+        function getWaitBedValue(r) {
+            if (r["จำนวนผู้ป่วยรอเตียง ICU"] !== undefined && r["จำนวนผู้ป่วยรอเตียง ICU"] !== "") return r["จำนวนผู้ป่วยรอเตียง ICU"];
+            if (r["จำนวนผู้ป่วยรอเตียง"] !== undefined && r["จำนวนผู้ป่วยรอเตียง"] !== "") return r["จำนวนผู้ป่วยรอเตียง"];
+            return 0;
+        }
+
+        function renderKPIs() {
+            // ใช้เฉพาะข้อมูลอัปเดตล่าสุดของแต่ละ Ward มาบวกกันเพื่อแสดงผลในหน้า Dashboard
+            const latestData = getLatestUniqueData(filteredData);
+            let total = 0, used = 0, empty = 0, wait = 0;
+            
+            latestData.forEach(r => {
+                total += parseNum(r["จำนวนเตียง ICU ทั้งหมด"]);
+                used += parseNum(r["จำนวนเตียงที่ใช้งาน"]);
+                empty += parseNum(getEmptyBedValue(r)); 
+                wait += parseNum(getWaitBedValue(r));
+            });
+
+            document.getElementById('kpi-total').innerText = total;
+            document.getElementById('kpi-used').innerText = used;
+            document.getElementById('kpi-empty').innerText = empty;
+            document.getElementById('kpi-wait').innerText = wait;
+        }
+
+        function renderTable() {
+            const tbody = document.getElementById('table-body');
+            tbody.innerHTML = '';
+            
+            if(filteredData.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" class="text-muted py-3">ไม่พบข้อมูลในช่วงเวลาที่เลือก</td></tr>';
+                return;
+            }
+
+            // ในตารางยังคงโชว์ประวัติรายงานทั้งหมด เพื่อให้ติดตามย้อนหลังได้ โดยเรียงอันใหม่ล่าสุดไว้บนสุด
+            const sortedData = [...filteredData].reverse();
+
+            sortedData.forEach(r => {
+                let reportDate = r["วันที่รายงาน"] ? String(r["วันที่รายงาน"]).split('T')[0] : "-";
+                
+                let tr = `<tr>
+                    <td>${reportDate}</td>
+                    <td>${r["โรงพยาบาล"] || "-"}</td>
+                    <td><span class="badge bg-secondary">${r["Ward"] || r["ward"] || "-"}</span></td>
+                    <td class="text-primary fw-bold">${parseNum(r["จำนวนเตียง ICU ทั้งหมด"])}</td>
+                    <td class="text-danger">${parseNum(r["จำนวนเตียงที่ใช้งาน"])}</td>
+                    <td class="text-success">${parseNum(getEmptyBedValue(r))}</td>
+                    <td class="text-warning">${parseNum(getWaitBedValue(r))}</td>
+                </tr>`;
+                tbody.insertAdjacentHTML('beforeend', tr);
+            });
+        }
+
+        function renderCharts() {
+            // ใช้ข้อมูลอัปเดตล่าสุดของแต่ละที่มาสร้างกราฟเพื่อไม่ให้แท่งกราฟคูณยอดเวรย้อนหลัง
+            const latestData = getLatestUniqueData(filteredData);
+
+            const groupBy = (keyField) => {
+                let groups = {};
+                latestData.forEach(r => {
+                    let key = r[keyField] || "ไม่ระบุ";
+                    if (!groups[key]) groups[key] = { total: 0, used: 0, empty: 0, wait: 0 };
+                    
+                    groups[key].total += parseNum(r["จำนวนเตียง ICU ทั้งหมด"]);
+                    groups[key].used += parseNum(r["จำนวนเตียงที่ใช้งาน"]);
+                    groups[key].empty += parseNum(getEmptyBedValue(r));
+                    groups[key].wait += parseNum(getWaitBedValue(r));
+                });
+                return groups;
+            };
+
+            const hospData = groupBy("โรงพยาบาล");
+            const wardData = groupBy("Ward");
+
+            // --- เพิ่มการจัดกลุ่มแบบ โรงพยาบาล + Ward เข้าด้วยกัน ---
+            let hospWardData = {};
+            latestData.forEach(r => {
+                let hosp = (r["โรงพยาบาล"] || "ไม่ระบุ").trim();
+                let ward = (r["Ward"] || r["ward"] || "ไม่ระบุ").trim();
+                let key = `${hosp} (${ward})`;
+                
+                if (!hospWardData[key]) hospWardData[key] = { total: 0, used: 0, empty: 0, wait: 0 };
+                
+                hospWardData[key].total += parseNum(r["จำนวนเตียง ICU ทั้งหมด"]);
+                hospWardData[key].used += parseNum(r["จำนวนเตียงที่ใช้งาน"]);
+                hospWardData[key].empty += parseNum(getEmptyBedValue(r));
+                hospWardData[key].wait += parseNum(getWaitBedValue(r));
+            });
+
+            // Config บังคับกราฟไม่ให้ยืด + แสดงตัวเลขทับแท่งกราฟ
+            const commonOptions = {
+                responsive: true,
+                maintainAspectRatio: false, 
+                plugins: {
+                    legend: { position: 'bottom' },
+                    datalabels: { 
+                        color: '#444', anchor: 'end', align: 'top', font: { weight: 'bold' }, formatter: Math.round
+                    }
+                },
+                scales: {
+                    x: { grid: { display: false } },
+                    y: { beginAtZero: true, suggestedMax: 10 }
+                }
+            };
+
+            // 1. Hospital Chart
+            const hLabels = Object.keys(hospData);
+            if (hospChartInstance) hospChartInstance.destroy();
+            hospChartInstance = new Chart(document.getElementById('hospChart'), {
+                type: 'bar',
+                data: {
+                    labels: hLabels,
+                    datasets: [
+                        { label: 'เตียงทั้งหมด', data: hLabels.map(l => hospData[l].total), backgroundColor: '#a2d2ff' },
+                        { label: 'ใช้งาน', data: hLabels.map(l => hospData[l].used), backgroundColor: '#ffafcc' },
+                        { label: 'ว่าง', data: hLabels.map(l => hospData[l].empty), backgroundColor: '#66bb6a' }, // ปรับเป็นสีเขียว
+                        { label: 'รอเตียง', data: hLabels.map(l => hospData[l].wait), backgroundColor: '#ffa726' } // ปรับเป็นสีส้ม
+                    ]
+                },
+                options: commonOptions
+            });
+
+            // 2. Ward Chart
+            const wLabels = Object.keys(wardData);
+            if (wardChartInstance) wardChartInstance.destroy();
+            wardChartInstance = new Chart(document.getElementById('wardChart'), {
+                type: 'bar',
+                data: {
+                    labels: wLabels,
+                    datasets: [
+                        { label: 'เตียงทั้งหมด', data: wLabels.map(l => wardData[l].total), backgroundColor: '#a2d2ff' },
+                        { label: 'ใช้งาน', data: wLabels.map(l => wardData[l].used), backgroundColor: '#ffafcc' },
+                        { label: 'ว่าง', data: wLabels.map(l => wardData[l].empty), backgroundColor: '#66bb6a' }, // ปรับเป็นสีเขียว
+                        { label: 'รอเตียง', data: wLabels.map(l => wardData[l].wait), backgroundColor: '#ffa726' } // ปรับเป็นสีส้ม
+                    ]
+                },
+                options: commonOptions
+            });
+
+            // 3. Hospital + Ward Chart (กราฟใหม่)
+            const hwLabels = Object.keys(hospWardData);
+            if (hospWardChartInstance) hospWardChartInstance.destroy();
+            hospWardChartInstance = new Chart(document.getElementById('hospWardChart'), {
+                type: 'bar',
+                data: {
+                    labels: hwLabels,
+                    datasets: [
+                        { label: 'เตียงทั้งหมด', data: hwLabels.map(l => hospWardData[l].total), backgroundColor: '#a2d2ff' },
+                        { label: 'ใช้งาน', data: hwLabels.map(l => hospWardData[l].used), backgroundColor: '#ffafcc' },
+                        { label: 'ว่าง', data: hwLabels.map(l => hospWardData[l].empty), backgroundColor: '#66bb6a' }, // ปรับเป็นสีเขียว
+                        { label: 'รอเตียง', data: hwLabels.map(l => hospWardData[l].wait), backgroundColor: '#ffa726' } // ปรับเป็นสีส้ม
+                    ]
+                },
+                options: Object.assign({}, commonOptions, {
+                    // อนุญาตให้กราฟใหม่เลื่อนแนวนอนได้ถ้ารายชื่อยาวมาก ๆ (แต่เบื้องต้นตั้งค่าให้พอดีกับหน้าจอ)
+                    maintainAspectRatio: false 
+                })
+            });
+        }
+
+        // ==========================================
+        // 5. EXCEL IMPORT (SheetJS)
+        // ==========================================
+        function openImportModal() {
+            document.getElementById('fileInput').value = "";
+            importModal.show();
+        }
+
+        function processFileUpload() {
+            const fileInput = document.getElementById('fileInput');
+            if (!fileInput.files.length) {
+                Swal.fire('แจ้งเตือน', 'กรุณาเลือกไฟล์ก่อน', 'warning');
+                return;
+            }
+
+            const file = fileInput.files[0];
+            const reader = new FileReader();
+
+            showLoader(true);
+            importModal.hide();
+
+            reader.onload = async function(e) {
+                try {
+                    const data = e.target.result;
+                    const workbook = XLSX.read(data, { type: 'binary', cellDates: true, dateNF: 'yyyy-mm-dd' });
+                    const firstSheetName = workbook.SheetNames[0];
+                    const worksheet = workbook.Sheets[firstSheetName];
+                    
+                    const json = XLSX.utils.sheet_to_json(worksheet, { raw: false });
+                    if (json.length === 0) throw new Error("ไม่พบข้อมูลในไฟล์");
+
+                    const response = await callApi('importData', { data: json });
+                    
+                    Swal.fire('สำเร็จ!', response.message, 'success');
+                    fetchAndRenderData(); 
+
+                } catch (error) {
+                    Swal.fire('เกิดข้อผิดพลาดในการอ่านไฟล์', error.message, 'error');
+                } finally {
+                    showLoader(false);
+                }
+            };
+            
+            reader.onerror = function() {
+                showLoader(false);
+                Swal.fire('Error', 'ไม่สามารถอ่านไฟล์ได้', 'error');
+            };
+
+            reader.readAsBinaryString(file);
+        }
+    </script>
+</body>
+</html>
